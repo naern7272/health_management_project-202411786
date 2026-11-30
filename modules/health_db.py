@@ -79,6 +79,7 @@ class HealthInfoManager:
     # 4. 파일 저장
     def save(self, fmt, file_path=None):
 
+        fmt = fmt.lower()
         path = self._get_file_path(fmt, file_path)
 
         data = [
@@ -140,6 +141,8 @@ class HealthInfoManager:
     # 5. 파일 불러오기 (LOAD)
     
     def load(self, fmt, file_path=None):
+
+        fmt = fmt.lower()
         path = self._get_file_path(fmt, file_path)
 
         try:

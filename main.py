@@ -10,6 +10,7 @@ root = tk.Tk()
 manager = HealthInfoManager()
 
 try:
+    # 마지막으로 저장한 파일 자동 불러오기
     manager.load_data()
 
 except FileNotFoundError:

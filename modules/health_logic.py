@@ -1,3 +1,5 @@
+import json
+import os
 import statistics # <- 통계 관련 모듈
 
 from openpyxl import load_workbook # <- 엑셀 파일 처리 모듈
@@ -9,6 +11,16 @@ from modules.health_db import (
   # HealthInfoManager를 DBManager로 이름을 변경해서 사용
   # info는 건강 정보를 담는 객체를 만들기 위해,
   # DBManager는 저장과 로드에 사용되서
+
+  # 마지막 저장 정보를 기록할 파일 경로
+BASE_DIR = os.path.dirname(
+    os.path.dirname(os.path.abspath(__file__))
+)
+
+LAST_SAVE_FILE = os.path.join(
+    BASE_DIR,
+    "last_save.json"
+)
 
 
 # 1. BMI 계산
@@ -41,6 +53,7 @@ class HealthInfoManager:
 
         self.db = db_manager if db_manager is not None else DBManager()
         # dbmanager 가 None이면 DBManager()를 생성해서 연결 아니면 그대로 사용
+
     
     # 4. 다음 ID 생성
     def next_id(self):
@@ -93,17 +106,52 @@ class HealthInfoManager:
                 return True
 
         return False
-
-   # 7. 파일 저장
+    
+    # 7. 데이터 저장
     def save_data(self, fmt, file_path=None):
 
-        return self.db.save(fmt, file_path)
+        fmt = fmt.lower()
+
+        # 실제 데이터 파일 저장
+        result = self.db.save(fmt, file_path)
+
+        # 실제 저장된 파일의 절대 경로 확인
+        saved_path = os.path.abspath(
+            self.db._get_file_path(fmt, file_path)
+        )
+
+        # 마지막 저장 형식과 경로 기록
+        save_info = {
+            "format": fmt,
+            "file_path": saved_path
+        }
+
+        with open(LAST_SAVE_FILE, "w", encoding="utf-8") as f:
+            json.dump(save_info, f, ensure_ascii=False, indent=4)
+
+        return result
 
 
-   # 8. 파일 불러오기
-    def load_data(self, fmt, file_path=None):
+    # 8. 데이터 불러오기
+    def load_data(self, fmt=None, file_path=None):
 
+        # 형식이 지정되지 않았다면 마지막 저장 정보 확인
+        if fmt is None:
+
+            if not os.path.exists(LAST_SAVE_FILE):
+                raise FileNotFoundError(
+                    "마지막 저장 정보 파일이 없습니다."
+                )
+
+            with open(LAST_SAVE_FILE, "r", encoding="utf-8") as f:
+                save_info = json.load(f)
+
+            fmt = save_info["format"]
+            file_path = save_info["file_path"]
+
+        # 지정된 형식과 경로에 따라 데이터 불러오기
         return self.db.load(fmt, file_path)
+
 
     # 9. 신규 건강정보 등록    
     def add_record(self, name, birth_year, gender, height, weight):

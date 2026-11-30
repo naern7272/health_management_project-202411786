@@ -4,10 +4,7 @@ from tkinter import ttk, messagebox, filedialog
 import os
 
 
-# ==========================================
 # 1. 디자인 설정
-# ==========================================
-
 THEME_BG = "#E8F1F5"
 THEME_FG = "#1a1a1a"
 THEME_ACCENT = "#2a7de1"
@@ -84,10 +81,7 @@ def apply_theme(root):
     )
 
 
-# ==========================================
 # 2. BMI GUI 클래스
-# ==========================================
-
 class Bmi:
 
     def __init__(self, root, manager):
@@ -95,10 +89,7 @@ class Bmi:
         self.root = root
         self.manager = manager
 
-        # --------------------------
         # 기본 창 설정
-        # --------------------------
-
         root.title("BMI 건강관리 프로그램")
 
         screen_width = root.winfo_screenwidth()
@@ -123,10 +114,7 @@ class Bmi:
 
         apply_theme(root)
 
-        # --------------------------
         # 전체 프레임
-        # --------------------------
-
         self.main_frame = tk.Frame(
             root,
             bg=THEME_BG
@@ -139,10 +127,7 @@ class Bmi:
             pady=15
         )
 
-        # --------------------------
         # 제목
-        # --------------------------
-
         tk.Label(
             self.main_frame,
             text="BMI 건강관리 프로그램",
@@ -151,10 +136,7 @@ class Bmi:
             fg=THEME_FG
         ).pack(pady=(5, 20))
 
-        # --------------------------
         # 왼쪽 리스트 + 오른쪽 버튼
-        # --------------------------
-
         self.content_frame = tk.Frame(
             self.main_frame,
             bg=THEME_BG
@@ -165,10 +147,7 @@ class Bmi:
             expand=True
         )
 
-        # ==================================
         # 왼쪽 영역
-        # ==================================
-
         self.table_frame = tk.Frame(
             self.content_frame,
             bg=THEME_BG
@@ -181,10 +160,7 @@ class Bmi:
             padx=(0, 12)
         )
 
-        # --------------------------
         # 검색 영역
-        # --------------------------
-
         self.search_frame = tk.Frame(
             self.table_frame,
             bg=THEME_BG
@@ -232,10 +208,7 @@ class Bmi:
             padx=3
         )
 
-        # --------------------------
         # 리스트 영역
-        # --------------------------
-
         self.list_frame = tk.Frame(
             self.table_frame,
             bg=THEME_BG
@@ -347,10 +320,7 @@ class Bmi:
             add="+"
         )
 
-        # ==================================
         # 오른쪽 버튼 영역
-        # ==================================
-
         self.button_frame = tk.Frame(
             self.content_frame,
             bg=THEME_BG,
@@ -387,10 +357,7 @@ class Bmi:
 
         self.refresh_table()
 
-    # ======================================
     # 3. 목록 선택 및 선택 해제
-    # ======================================
-
     def toggle_selection(self, event):
 
         row = self.Bmi_list.identify_row(event.y)
@@ -406,10 +373,7 @@ class Bmi:
                 lambda: self.Bmi_list.selection_remove(row)
             )
 
-    # ======================================
     # 4. 리스트 갱신
-    # ======================================
-
     def refresh_table(self, records=None):
 
         if records is None:
@@ -438,22 +402,14 @@ class Bmi:
                 values=values
             )
 
-    # ======================================
     # 5. 전체 보기
-    # ======================================
-
     def on_ShowAll(self):
 
         self.search_entry.delete(0, "end")
 
         self.refresh_table()
 
-    # ======================================
     # 6. 입력 및 수정 창
-    # ======================================
-
-    
-    
     def open_record_form(self, mode, record=None):
 
         window = tk.Toplevel(self.root)
@@ -687,18 +643,12 @@ class Bmi:
             pady=(15, 0)
         )  
 
-    # ======================================
     # 7. 입력
-    # ======================================
-
     def on_Input(self):
 
         self.open_record_form("add")
 
-    # ======================================
     # 8. 수정
-    # ======================================
-
     def on_Edit(self):
 
         selected = self.Bmi_list.selection()
@@ -732,10 +682,7 @@ class Bmi:
             record
         )
 
-    # ======================================
     # 9. 삭제
-    # ======================================
-
     def on_Elimination(self):
 
         selected = self.Bmi_list.selection()
@@ -786,10 +733,7 @@ class Bmi:
                 parent=self.root
             )
 
-    # ======================================
     # 10. 통계 그래프
-    # ======================================
-
     def on_Stats(self):
 
         stats = self.manager.get_statistics()
@@ -988,10 +932,7 @@ class Bmi:
 
         graph_window.grab_set()
 
-    # ======================================
     # 11. 저장
-    # ======================================
-
     def on_Save(self):
 
         save_window = tk.Toplevel(self.root)
@@ -1060,10 +1001,7 @@ class Bmi:
                 command=lambda f=fmt: save_file(f)
             ).pack(pady=7)
 
-    # ======================================
     # 12. 불러오기 선택 창
-    # ======================================
-
     def on_Load(self):
 
         load_window = tk.Toplevel(self.root)
@@ -1110,10 +1048,7 @@ class Bmi:
 
         load_window.grab_set()
 
-    # ======================================
     # 13. 기존 데이터 파일 불러오기
-    # ======================================
-
     def load_existing_data(self, window):
 
         file_path = filedialog.askopenfilename(
@@ -1160,10 +1095,7 @@ class Bmi:
                 parent=window
             )
 
-    # ======================================
     # 14. 엑셀 파일 가져오기
-    # ======================================
-
     def load_excel_data(self, window):
 
         file_path = filedialog.askopenfilename(
@@ -1200,10 +1132,7 @@ class Bmi:
                 parent=window
             )
 
-    # ======================================
     # 15. 검색
-    # ======================================
-
     def on_Search(self):
 
         keyword = self.search_entry.get().strip()
