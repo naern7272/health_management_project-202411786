@@ -138,62 +138,70 @@ class HealthInfoManager:
             ) from e
 
     # 5. 파일 불러오기 (LOAD)
+    
     def load(self, fmt, file_path=None):
-
         path = self._get_file_path(fmt, file_path)
 
         try:
-
+            # 1. JSON 파일 불러오기
             if fmt == "json":
-
                 with open(path, "r", encoding="utf-8") as f:
                     data = json.load(f)
 
+            # 2. CSV 파일 불러오기
             elif fmt == "csv":
-
-                with open(
-                    path,
-                    "r",
-                    newline="",
-                    encoding="utf-8-sig"
-                ) as f:
-
+                with open(path, "r", newline="", encoding="utf-8-sig") as f:
                     reader = csv.DictReader(f)
                     data = list(reader)
 
+            # 3. TXT 파일 불러오기
             elif fmt == "txt":
-
                 data = []
 
                 with open(path, "r", encoding="utf-8") as f:
-
                     for line in f:
                         if line.strip():
-                            data.append(json.loads(line))
+                            values = line.strip().split(",")
 
+                            if len(values) != len(FIELDS):
+                                raise ValueError("데이터 형식이 올바르지 않습니다.")
+
+                            record = dict(zip(FIELDS, values))
+                            data.append(record)
+
+            # 4. PKL 파일 불러오기
             elif fmt == "pkl":
-
                 with open(path, "rb") as f:
                     data = pickle.load(f)
 
+            # 데이터가 리스트인지 확인
             if not isinstance(data, list):
                 raise ValueError("데이터 형식이 올바르지 않습니다.")
 
-            # 딕셔너리를 객체로 변환
-            new_records = [
-                HealthInfo.from_dict(item)
-                for item in data
-            ]
+            # 불러온 데이터를 HealthInfo 객체로 변환
+            new_records = []
 
-            # 데이터 교체
+            for item in data:
+
+                if not isinstance(item, dict):
+                    raise ValueError("레코드 형식이 올바르지 않습니다.")
+
+                # 숫자 데이터 형식 변환
+                item["birth_year"] = int(item["birth_year"])
+                item["height"] = float(item["height"])
+                item["weight"] = float(item["weight"])
+                item["bmi"] = float(item["bmi"])
+
+                record = HealthInfo.from_dict(item)
+                new_records.append(record)
+
+            # 모든 데이터 변환이 성공한 경우에만 기존 데이터 교체
             self.records = new_records
 
             return True
 
         except FileNotFoundError as e:
-            raise FileNotFoundError(
-                f"파일을 찾을 수 없습니다: {path}"
-            ) from e
+            raise FileNotFoundError(f"파일을 찾을 수 없습니다: {path}") from e
 
         except (
             json.JSONDecodeError,
@@ -206,15 +214,11 @@ class HealthInfoManager:
             ValueError,
             OverflowError
         ) as e:
-
-            raise ValueError(
-                f"파일 손상 또는 데이터 오류: {e}"
-            ) from e
+            raise ValueError(f"파일 손상 또는 데이터 오류: {e}") from e
 
         except OSError as e:
-            raise OSError(
-                f"파일 읽기 오류: {e}"
-            ) from e
+            raise OSError(f"파일 읽기 오류: {e}") from e
+
 
     # 6. 전체 데이터 조회
     def get_records(self):
