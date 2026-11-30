@@ -1,132 +1,226 @@
-import os
 import json
 import csv
 import pickle
 
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_DIR = os.path.join(BASE_DIR, "data")
 
+# 관리할 데이터 항목
 FIELDS = ["id", "name", "birth_year", "gender", "height", "weight", "bmi", "status"]
+
+# 지원하는 파일 형식
 FILE_FORMATS = ["json", "csv", "txt", "pkl"]
 
-
-def calc_bmi(height, weight):
-    """BMI = 체중(kg) / (키(m))^2"""
-    return round(weight / ((height / 100) ** 2), 2)
-
-
-def classify_bmi(bmi):
-    if bmi < 18.5:
-        return "저체중"
-    if bmi < 23:
-        return "정상"
-    if bmi < 25:
-        return "과체중"
-    if bmi < 30:
-        return "1단계 비만"
-    if bmi < 35:
-        return "2단계 비만"
-    return "3단계 비만"
-
-
+# 1. 건강정보 레코드 클래스
 class HealthInfo:
 
-    def __init__(self, pid, name, birth_year, gender, height, weight, bmi=None, status=None):
-        self.id = pid
-        self.name = name
-        self.birth_year = int(birth_year)
-        self.gender = gender
-        self.height = float(height)
-        self.weight = float(weight)
-        self.bmi = float(bmi) if bmi not in (None, "") else 0.0
-        self.status = status or ""
-        if not self.bmi or not self.status:
-            self.recalc()
+    def __init__(self, id, name, birth_year, gender, height, weight, bmi, status):
 
-    def recalc(self):
-        """키/몸무게 변경 시 BMI와 비만도 재계산"""
-        self.bmi = calc_bmi(self.height, self.weight)
-        self.status = classify_bmi(self.bmi)
+        self.id = id
+        self.name = name
+        self.birth_year = birth_year
+        self.gender = gender
+        self.height = height
+        self.weight = weight
+        self.bmi = bmi
+        self.status = status
 
     def to_dict(self):
-        return {k: getattr(self, k) for k in FIELDS}
+        """객체를 딕셔너리로 변환"""
 
-    @classmethod
-    def from_dict(cls, d):
-        return cls(d["id"], d["name"], d["birth_year"], d["gender"],
-                   d["height"], d["weight"], d.get("bmi"), d.get("status"))
+        return {
+            "id": self.id,
+            "name": self.name,
+            "birth_year": self.birth_year,
+            "gender": self.gender,
+            "height": self.height,
+            "weight": self.weight,
+            "bmi": self.bmi,
+            "status": self.status
+        }
 
-    def __repr__(self):
-        return f"HealthInfo({self.id}, {self.name}, {self.bmi}, {self.status})"
+    @classmethod #<- 클래스 매소드를 이용해서 딕셔너리에있는 정보를 한번에 묶어 클래스로 변환
+    def from_dict(cls, data):
+        """딕셔너리를 객체로 변환"""
+
+        return cls(
+            id=data["id"],
+            name=data["name"],
+            birth_year=data["birth_year"],
+            gender=data["gender"],
+            height=data["height"],
+            weight=data["weight"],
+            bmi=data["bmi"],
+            status=data["status"]
+        )
 
 
+# 2. 건강정보 데이터 관리자
 class HealthInfoManager:
 
-    def __init__(self, data_dir=DATA_DIR):
+    def __init__(self, data_file="health_data"):
+
         self.records = []
-        self.data_dir = data_dir
-        os.makedirs(self.data_dir, exist_ok=True)
+        self.data_file = data_file
 
+    # 3. 파일 경로 설정
+    def _get_file_path(self, fmt, file_path=None):
 
-    # ---- 파일 경로 ----
-    def path(self, fmt):
+        fmt = fmt.lower()
+
         if fmt not in FILE_FORMATS:
-            raise ValueError(f"지원하지 않는 형식: {fmt}")
-        return os.path.join(self.data_dir, f"health_data.{fmt}")
+            raise ValueError(
+                f"지원하지 않는 파일 형식입니다: {fmt}"
+            )
 
-    # ---- 저장 ----
-    def save(self, fmt="json"):
-        """반환: (성공여부, 메시지)"""
-        try:
-            p = self.path(fmt)
-            rows = [r.to_dict() for r in self.records]
-            if fmt == "json":
-                with open(p, "w", encoding="utf-8") as f:
-                    json.dump(rows, f, ensure_ascii=False, indent=2)
-            elif fmt == "csv":
-                with open(p, "w", encoding="utf-8-sig", newline="") as f:
-                    w = csv.DictWriter(f, fieldnames=FIELDS)
-                    w.writeheader()
-                    w.writerows(rows)
-            elif fmt == "txt":
-                with open(p, "w", encoding="utf-8") as f:
-                    f.write("\t".join(FIELDS) + "\n")
-                    for r in rows:
-                        f.write("\t".join(str(r[k]) for k in FIELDS) + "\n")
-            elif fmt == "pkl":
-                with open(p, "wb") as f:
-                    pickle.dump(rows, f)
-            return True, f"{os.path.basename(p)} 저장 완료 ({len(rows)}건)"
-        except (OSError, ValueError, pickle.PickleError) as e:
-            return False, f"저장 실패: {e}"
+        if file_path is None:
+            file_path = f"{self.data_file}.{fmt}"
 
-    # ---- 로드 ----
-    def load(self, fmt="json"):
-        """반환: (성공여부, 메시지). 실패 시 기존 데이터는 유지"""
+        return file_path
+
+    # 4. 파일 저장
+    def save(self, fmt, file_path=None):
+
+        path = self._get_file_path(fmt, file_path)
+
+        data = [
+            record.to_dict()
+            for record in self.records
+        ]
+
         try:
-            p = self.path(fmt)
+
             if fmt == "json":
-                with open(p, "r", encoding="utf-8") as f:
-                    rows = json.load(f)
+
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(
+                        data,
+                        f,
+                        ensure_ascii=False,
+                        indent=4
+                    )
+
             elif fmt == "csv":
-                with open(p, "r", encoding="utf-8-sig", newline="") as f:
-                    rows = list(csv.DictReader(f))
+
+                with open(
+                    path,
+                    "w",
+                    newline="",
+                    encoding="utf-8-sig"
+                ) as f:
+
+                    writer = csv.DictWriter(
+                        f,
+                        fieldnames=FIELDS
+                    )
+
+                    writer.writeheader()
+                    writer.writerows(data)
+
             elif fmt == "txt":
-                with open(p, "r", encoding="utf-8") as f:
-                    lines = [ln.rstrip("\n") for ln in f if ln.strip()]
-                head = lines[0].split("\t")
-                rows = [dict(zip(head, ln.split("\t"))) for ln in lines[1:]]
+                with open(path, "w", encoding="utf-8") as f:
+                    for record in data:
+                        values = [str(record[field]) for field in FIELDS]
+                        f.write(",".join(values) + "\n")
+
             elif fmt == "pkl":
-                with open(p, "rb") as f:
-                    rows = pickle.load(f)
-            loaded = [HealthInfo.from_dict(d) for d in rows]
-            self.records = loaded
-            return True, f"{os.path.basename(p)} 불러오기 완료 ({len(loaded)}건)"
-        except FileNotFoundError:
-            return False, f"파일이 없습니다: health_data.{fmt}"
-        except (json.JSONDecodeError, pickle.UnpicklingError, KeyError,
-                ValueError, IndexError, EOFError, TypeError) as e:
-            return False, f"파일이 손상되었거나 형식이 올바르지 않습니다: {e}"
+
+                with open(path, "wb") as f:
+                    pickle.dump(
+                        data,
+                        f,
+                        protocol=pickle.HIGHEST_PROTOCOL
+                    )
+
+            return True
+
         except OSError as e:
-            return False, f"파일 읽기 오류: {e}"
+            raise OSError(
+                f"파일 저장 오류: {e}"
+            ) from e
+
+    # 5. 파일 불러오기 (LOAD)
+    def load(self, fmt, file_path=None):
+
+        path = self._get_file_path(fmt, file_path)
+
+        try:
+
+            if fmt == "json":
+
+                with open(path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+
+            elif fmt == "csv":
+
+                with open(
+                    path,
+                    "r",
+                    newline="",
+                    encoding="utf-8-sig"
+                ) as f:
+
+                    reader = csv.DictReader(f)
+                    data = list(reader)
+
+            elif fmt == "txt":
+
+                data = []
+
+                with open(path, "r", encoding="utf-8") as f:
+
+                    for line in f:
+                        if line.strip():
+                            data.append(json.loads(line))
+
+            elif fmt == "pkl":
+
+                with open(path, "rb") as f:
+                    data = pickle.load(f)
+
+            if not isinstance(data, list):
+                raise ValueError("데이터 형식이 올바르지 않습니다.")
+
+            # 딕셔너리를 객체로 변환
+            new_records = [
+                HealthInfo.from_dict(item)
+                for item in data
+            ]
+
+            # 데이터 교체
+            self.records = new_records
+
+            return True
+
+        except FileNotFoundError as e:
+            raise FileNotFoundError(
+                f"파일을 찾을 수 없습니다: {path}"
+            ) from e
+
+        except (
+            json.JSONDecodeError,
+            csv.Error,
+            pickle.UnpicklingError,
+            UnicodeDecodeError,
+            EOFError,
+            KeyError,
+            TypeError,
+            ValueError,
+            OverflowError
+        ) as e:
+
+            raise ValueError(
+                f"파일 손상 또는 데이터 오류: {e}"
+            ) from e
+
+        except OSError as e:
+            raise OSError(
+                f"파일 읽기 오류: {e}"
+            ) from e
+
+    # 6. 전체 데이터 조회
+    def get_records(self):
+
+        return [
+            record.to_dict()
+            for record in self.records
+        ]
 

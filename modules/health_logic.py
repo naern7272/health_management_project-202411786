@@ -1,342 +1,399 @@
-import statistics
+import statistics # <- 통계 관련 모듈
+
+from openpyxl import load_workbook # <- 엑셀 파일 처리 모듈
 
 from modules.health_db import (
     HealthInfo,
-    HealthInfoManager as BaseHealthInfoManager
-)
+    HealthInfoManager as DBManager
+) # <- db파일에서 HealthInfo, HealthInfoManager를 가져옴
+  # HealthInfoManager를 DBManager로 이름을 변경해서 사용
+  # info는 건강 정보를 담는 객체를 만들기 위해,
+  # DBManager는 저장과 로드에 사용되서
 
 
-class HealthInfoManager(BaseHealthInfoManager):
+# 1. BMI 계산
+def calc_bmi(height, weight):
+
+    return round(weight / ((height / 100) ** 2), 2)
+
+
+# 2. 비만도 판정
+def classify_bmi(bmi):
+
+    if bmi < 18.5:
+        return "저체중"
+    elif bmi < 23:
+        return "정상"
+    elif bmi < 25:
+        return "과체중"
+    elif bmi < 30:
+        return "1단계 비만"
+    elif bmi < 35:
+        return "2단계 비만"
+    else:
+        return "3단계 비만"
+
+
+# 3. 건강정보 관리 클래스
+class HealthInfoManager:
+
+    def __init__(self, db_manager=None):
+
+        self.db = db_manager if db_manager is not None else DBManager()
+        # dbmanager 가 None이면 DBManager()를 생성해서 연결 아니면 그대로 사용
     
-    # 1. 건강정보 추가 (CREATE)
-    def add_record(self, name, birth_year, gender, height, weight):
+    # 4. 다음 ID 생성
+    def next_id(self):
+        if not self.db.records:
+            return "P0001"
 
-        if not name.strip():
-            raise ValueError("이름을 입력하세요.")
+        max_id = max(
+            int(record.id[1:]) for record in self.db.records
+        )
 
+        return f"P{max_id + 1:04d}"
+
+    # 5. 입력 데이터 검사
+    def _validate_data(self, name, birth_year, gender, height, weight):
+
+        name = str(name).strip()
+        birth_year = int(birth_year)
         height = float(height)
         weight = float(weight)
+
+        if not name:
+            raise ValueError("이름을 입력하세요.")
+
+        if birth_year <= 0:
+            raise ValueError("출생연도를 올바르게 입력하세요.")
+
+        if not str(gender).strip():
+            raise ValueError("성별을 입력하세요.")
 
         if height <= 0 or weight <= 0:
             raise ValueError("키와 몸무게는 0보다 커야 합니다.")
 
-        pid = self.next_id()
+        return name, birth_year, str(gender).strip(), height, weight
 
-        record = HealthInfo(
-            pid, name, birth_year, gender, height, weight
+    # 6. 중복 검사
+    def _is_duplicate(
+        self, name, birth_year, gender, exclude_id=None
+    ):
+
+        for record in self.db.records: 
+
+            if record.id == exclude_id: # <- 수정 파트에서 자신과 중복된다고 오류가 날수 있음을 방지
+                continue
+
+            if (
+                record.name == name
+                and record.birth_year == birth_year
+                and record.gender == gender
+            ):  # <- 이름, 출생연도, 성별이 모두 일치하면 중복으로 간주
+                return True
+
+        return False
+
+   # 7. 파일 저장
+    def save_data(self, fmt, file_path=None):
+
+        return self.db.save(fmt, file_path)
+
+
+   # 8. 파일 불러오기
+    def load_data(self, fmt, file_path=None):
+
+        return self.db.load(fmt, file_path)
+
+    # 9. 신규 건강정보 등록    
+    def add_record(self, name, birth_year, gender, height, weight):
+
+        # 입력 데이터 검사
+        name, birth_year, gender, height, weight = (
+            self._validate_data(
+                name,
+                birth_year,
+                gender,
+                height,
+                weight
+            )
         )
 
-        self.records.append(record)
+        # 중복 검사
+        if self._is_duplicate(name, birth_year, gender):
+            raise ValueError("이미 등록된 건강정보입니다.")
+
+        # BMI 계산
+        bmi = calc_bmi(height, weight)
+
+        # 비만도 판정
+        status = classify_bmi(bmi)
+
+        # 건강정보 객체 생성
+        record = HealthInfo(
+            self.next_id(),
+            name,
+            birth_year,
+            gender,
+            height,
+            weight,
+            bmi,
+            status
+        )
+
+        # 데이터 목록에 추가
+        self.db.records.append(record)
 
         return record
 
-    # 1-1 . 다음 ID 생성
-    def next_id(self):
-        if not self.records:
-            return 1
-        return max(record.id for record in self.records) + 1
-    
-    # 2. 건강정보 목록 조회 (READ)
-    def get_all_records(self):
+    # 10. 전체 건강정보 조회
+    def get_records(self):
 
-        return self.records
+        return self.db.get_records()
 
-    # 3. 건강정보 상세 조회 (READ)
-    def get_record(self, pid):
+    # 11. 건강정보 조회
+    def search_records(self, keyword):
 
-        for record in self.records:
-            if record.id == pid:
-                return record
+        keyword = str(keyword).strip() # <- 입력된 키워드 공백 제거
 
-        return None
+        results = []
 
-    # 4. 건강정보 수정 (UPDATE)
-    def update_record(self, pid, **kwargs):
+        for record in self.db.records: # <- 저장된 db에있는 리스트를 반복
 
-        record = self.get_record(pid)
+            if (
+                keyword.lower() == record.name.lower() 
+                or keyword.upper() == record.id.upper()
+            ): # <- 일치 하는지 확인
+                results.append(record.to_dict()) # <- 일치하면 results 리스트에 추가
 
-        if record is None:
-            return False
+        return results
 
-        allowed_fields = [
-            "name", "birth_year", "gender", "height", "weight"
-        ]
+    # 12. 건강정보 수정
+    def update_record(
+        self,
+        record_id,
+        name=None,
+        birth_year=None,
+        gender=None,
+        height=None,
+        weight=None
+    ):
 
-        # 수정할 항목 검사 및 값 변환
-        updates = {}
+        # ID 문자열 정리
+        record_id = str(record_id).strip().upper()
 
-        for key, value in kwargs.items():
+        record = None
 
-            if key not in allowed_fields:
-                raise ValueError(f"잘못된 수정 항목: {key}")
+        # 수정할 데이터 찾기
+        for item in self.db.records:
 
-            if key == "name":
-                if not str(value).strip():
-                    raise ValueError("이름을 입력하세요.")
-
-            elif key == "birth_year":
-                value = int(value)
-
-            elif key in ("height", "weight"):
-                value = float(value)
-
-                if value <= 0:
-                    raise ValueError("키와 몸무게는 0보다 커야 합니다.")
-
-            updates[key] = value
-
-        # 검증이 끝난 후 실제 데이터 수정
-        for key, value in updates.items():
-            setattr(record, key, value)
-
-        # BMI 및 비만도 재계산
-        record.recalc()
-
-        return True
-
-    # 5. 건강정보 삭제 (DELETE)
-    def delete_record(self, pid):
-
-        record = self.get_record(pid)
-
-        if record is None:
-            return False
-
-        self.records.remove(record)
-
-        return True
-
-    # 6. 건강정보 통계 (STATISTICS)
-    def get_statistics(self):
-
-        if not self.records:
-            return {"count": 0}
-
-        heights = [r.height for r in self.records]
-        weights = [r.weight for r in self.records]
-        bmis = [r.bmi for r in self.records]
-
-        total = len(self.records)
-
-        # 평균 계산
-        avg_height = statistics.mean(heights)
-        avg_weight = statistics.mean(weights)
-        avg_bmi = statistics.mean(bmis)
-
-        # 모집단 표준편차 계산
-        std_height = statistics.pstdev(heights)
-        std_weight = statistics.pstdev(weights)
-        std_bmi = statistics.pstdev(bmis)
-
-        # 표본 표준편차 계산
-        sample_std = {
-            "height": statistics.stdev(heights) if total >= 2 else None,
-            "weight": statistics.stdev(weights) if total >= 2 else None,
-            "bmi": statistics.stdev(bmis) if total >= 2 else None
-        }
-
-        return {
-            "count": total,
-
-            "height": {
-                "average": round(avg_height, 2),
-                "std": round(std_height, 2),
-                "min": min(heights),
-                "max": max(heights)
-            },
-
-            "weight": {
-                "average": round(avg_weight, 2),
-                "std": round(std_weight, 2),
-                "min": min(weights),
-                "max": max(weights)
-            },
-
-            "bmi": {
-                "average": round(avg_bmi, 2),
-                "std": round(std_bmi, 2),
-                "min": min(bmis),
-                "max": max(bmis)
-            },
-
-            "sample_std": {
-                key: round(value, 2) if value is not None else None
-                for key, value in sample_std.items()
-            }
-        }
-
-
-# 콘솔 APP 테스트
-def console_app():
-
-    manager = HealthInfoManager()
-
-    while True:
-
-        print("\n========== 건강정보 관리 프로그램 ==========")
-        print("1. 건강정보 추가")
-        print("2. 건강정보 목록 조회")
-        print("3. 건강정보 상세 조회")
-        print("4. 건강정보 수정")
-        print("5. 건강정보 삭제")
-        print("6. 건강정보 통계")
-        print("7. 파일 저장")
-        print("8. 파일 불러오기")
-        print("0. 프로그램 종료")
-
-        choice = input("메뉴 선택: ")
-
-        try:
-
-            # 1. 건강정보 추가
-            if choice == "1":
-
-                name = input("이름: ")
-                birth_year = input("출생년도: ")
-                gender = input("성별: ")
-                height = input("키(cm): ")
-                weight = input("몸무게(kg): ")
-
-                record = manager.add_record(
-                    name, birth_year, gender, height, weight
-                )
-
-                print("건강정보 추가 완료!")
-                print(record.to_dict())
-
-            # 2. 목록 조회
-            elif choice == "2":
-
-                records = manager.get_all_records()
-
-                if not records:
-                    print("등록된 건강정보가 없습니다.")
-
-                for record in records:
-                    print(record.to_dict())
-
-            # 3. 상세 조회
-            elif choice == "3":
-
-                pid = input("조회할 ID: ")
-
-                record = manager.get_record(pid)
-
-                if record:
-                    print("\n[건강정보 상세]")
-                    for key, value in record.to_dict().items():
-                        print(f"{key}: {value}")
-                else:
-                    print("해당 정보가 없습니다.")
-
-            # 4. 건강정보 수정
-            elif choice == "4":
-
-                pid = input("수정할 ID: ")
-
-                record = manager.get_record(pid)
-
-                if not record:
-                    print("해당 정보가 없습니다.")
-                    continue
-
-                print("수정 항목")
-                print("1. 이름")
-                print("2. 출생년도")
-                print("3. 성별")
-                print("4. 키")
-                print("5. 몸무게")
-
-                field = input("선택: ")
-
-                fields = {
-                    "1": "name",
-                    "2": "birth_year",
-                    "3": "gender",
-                    "4": "height",
-                    "5": "weight"
-                }
-
-                if field not in fields:
-                    print("잘못된 선택입니다.")
-                    continue
-
-                value = input("새로운 값: ")
-
-                result = manager.update_record(
-                    pid, **{fields[field]: value}
-                )
-
-                if result:
-                    print("수정 완료!")
-                    print(record.to_dict())
-
-            # 5. 건강정보 삭제
-            elif choice == "5":
-
-                pid = input("삭제할 ID: ")
-
-                if manager.delete_record(pid):
-                    print("삭제 완료!")
-                else:
-                    print("해당 정보가 없습니다.")
-
-            # 6. 건강정보 통계
-            elif choice == "6":
-
-                stats = manager.get_statistics()
-
-                print("\n========== 건강정보 통계 ==========")
-
-                if stats["count"] == 0:
-                    print("통계를 계산할 데이터가 없습니다.")
-                    continue
-
-                print(f"전체 레코드 수: {stats['count']}건")
-
-                for field in ["height", "weight", "bmi"]:
-
-                    info = stats[field]
-
-                    print(f"\n[{field.upper()} 통계]")
-                    print(f"평균: {info['average']}")
-                    print(f"표준편차(모집단): {info['std']}")
-                    print(f"최소값: {info['min']}")
-                    print(f"최대값: {info['max']}")
-
-                    sample = stats["sample_std"][field]
-                    print(f"표준편차(표본): {sample}")
-
-            # 7. 파일 저장
-            elif choice == "7":
-
-                fmt = input("저장 형식(json/csv/txt/pkl): ")
-
-                success, message = manager.save(fmt)
-
-                print(message)
-
-            # 8. 파일 불러오기
-            elif choice == "8":
-
-                fmt = input("불러오기 형식(json/csv/txt/pkl): ")
-
-                success, message = manager.load(fmt)
-
-                print(message)
-
-            # 0. 종료
-            elif choice == "0":
-
-                print("프로그램을 종료합니다.")
+            if item.id == record_id:
+                record = item
                 break
 
-            else:
-                print("잘못된 메뉴 선택입니다.")
+        if record is None:
+            raise ValueError("수정할 데이터를 찾을 수 없습니다.")
 
-        except (ValueError, TypeError) as e:
-            print("입력 오류:", e)
+        # 입력하지 않은 값은 기존 값 유지
+        new_name = record.name if name is None else name
+
+        new_birth_year = (
+            record.birth_year if birth_year is None else birth_year
+        )
+
+        new_gender = record.gender if gender is None else gender
+
+        new_height = record.height if height is None else height
+
+        new_weight = record.weight if weight is None else weight
+
+        # 수정 데이터 검사
+        (
+            new_name,
+            new_birth_year,
+            new_gender,
+            new_height,
+            new_weight
+        ) = self._validate_data(
+            new_name,
+            new_birth_year,
+            new_gender,
+            new_height,
+            new_weight
+        )
+
+        # 다른 데이터와 중복 검사
+        if self._is_duplicate(
+            new_name,
+            new_birth_year,
+            new_gender,
+            exclude_id=record_id
+        ):
+            raise ValueError("다른 데이터와 중복됩니다.")
+
+        # BMI 재계산
+        new_bmi = calc_bmi(new_height, new_weight)
+
+        # 비만도 재판정
+        new_status = classify_bmi(new_bmi)
+
+        # 기존 데이터 수정
+        record.name = new_name
+        record.birth_year = new_birth_year
+        record.gender = new_gender
+        record.height = new_height
+        record.weight = new_weight
+        record.bmi = new_bmi
+        record.status = new_status
+
+        return record
+
+    # 13. 건강정보 삭제
+    def delete_record(self, record_id):
+
+        record_id = str(record_id).strip().upper()
+
+        for index, record in enumerate(self.db.records): # <- 데이터 안에서 인덱스와 정보를 반복
+
+            if record.id == record_id: # <- 데이터가 일치하면
+
+                deleted_record = self.db.records.pop(index) # <- 리스트에서 삭제
+
+                return deleted_record.to_dict()
+
+        raise ValueError("삭제할 데이터를 찾을 수 없습니다.") # < 삭제할 데이터가 없으면 이걸 반환 raise = 고의로 오류를 발생
+
+    # 14. 엑셀 파일에서 데이터 가져오기 (AI사용)
+    def import_excel(self, file_path):
+
+        workbook = load_workbook(
+            file_path,
+            read_only=True,
+            data_only=True
+        )
+
+        worksheet = workbook.active # <- 현재 활성화된 엑셀 시트만 가져오기
+
+        try:
+            rows = worksheet.iter_rows(values_only=True) # <- iter_rows() = 엑셀의 데이터를 행단위로 읽어줌
+                                                        # <- values_only=True = 셀의 값만 빼서 가져옴
+            headers = next(rows, None) # <- next()를 사용해서 rows에서 행을 가져와 변수에 저장 만약 값이 없다면 none으로 대체
+
+            if headers is None:
+                raise ValueError("엑셀 파일에 데이터가 없습니다.") # <- 첫번째 행이 none일때 오류를 내며 반환
+
+            new_headers = []
+
+            for header in headers:
+
+                if header is not None:
+                    new_headers.append(str(header).strip()) # <- header에서 none이 없다면 공백 제거후 리스트로 입력
+
+                else:
+                    new_headers.append("") # <- 만약 none이라면 ""로 변환해서 입력
+
+            required_columns = {
+                "이름": ["이름", "name"],
+                "출생연도": ["출생연도", "birth_year"],
+                "성별": ["성별", "gender"],
+                "키": ["키", "height"],
+                "몸무게": ["몸무게", "weight"]
+            } # <- 엑셀에서 열 제목에 우측 두가지중 하나가 있다면 딕셔너리에 들어가도록 설정 다르면 적용X
+
+            column_indexes = {}
+
+            for field, aliases in required_columns.items():
+
+                for alias in aliases:
+
+                    if alias in new_headers:
+                        column_indexes[field] = new_headers.index(alias)
+                        break
+
+    # required_columns에서 딕셔너리로 이름과 ["이름", "name"]을 만든것을 alias는 키 aliases는 값으로 만든후
+    # 엑셀의 열에 해당하는 키가 있다면 column_indexes에 저장
+
+                if field not in column_indexes:
+                    raise ValueError(
+                        f"엑셀 파일에 '{field}' 열이 없습니다." # <- 만약 필요한 열중 하나이상이 없을시 오류를 내며 반환
+                    )
+
+            added_count = 0
+            skipped_count = 0 # <- 정상적으로 입력된 횟수와 정상적이지 않아 건너뛰기된 횟수
+
+            for row in rows: # <- 첫번째 행이 정상적으로 가져와졌다면, 이후 두번째 부터 마지막까지 반복
+
+                if not row or all(value is None for value in row):
+                    continue # <- 행이 모두 비어있다면 넘기기
+
+                try:
+                    values = {
+                        field: row[index]
+                        for field, index in column_indexes.items()
+                    } # <- 행 안에 있는 값과 딕셔너리 안에 있는 자료형이 같다면 아래 self.add_record로 저장
+
+                    self.add_record(
+                        values["이름"],
+                        values["출생연도"],
+                        values["성별"],
+                        values["키"],
+                        values["몸무게"]
+                    ) # <- 엑셀에서 가져온 데이터를 add_record()를 통해 검사하고 저장
+
+                    added_count += 1 # <- 회원등록에 성공시 카운트 증가
+
+                except (ValueError, TypeError, IndexError):
+                    skipped_count += 1 # <- 오류 발생해도 프로그램을 종료하지 않고 카운트만 증가
+
+            return {
+                "added": added_count,
+                "skipped": skipped_count # <- 두개의 카운트 반환
+            }
+
+        finally:
+            workbook.close() # <- finally = try에서 오류가 발생했는지 여부와 관계없이 마지막에 실행, 엑셀 파일 닫기
 
 
-if __name__ == "__main__":
-    console_app()
+    # 15. 건강정보 통계
+    def get_statistics(self):
+
+        records = self.db.records
+
+        total_count = len(records)
+
+        # BMI 판정별 인원수
+        bmi_distribution = {
+            "저체중": 0,
+            "정상": 0,
+            "과체중": 0,
+            "1단계 비만": 0,
+            "2단계 비만": 0,
+            "3단계 비만": 0
+        }
+
+        for record in records:
+
+            if record.status in bmi_distribution:
+                bmi_distribution[record.status] += 1
+
+        if total_count == 0:
+
+            return {
+                "total_count": 0,
+                "average_height": 0,
+                "average_weight": 0,
+                "average_bmi": 0,
+                "bmi_distribution": bmi_distribution
+            }
+
+        heights = [record.height for record in records]
+        weights = [record.weight for record in records]
+        bmis = [record.bmi for record in records]
+
+        return {
+            "total_count": total_count,
+            "average_height": round(statistics.mean(heights), 2),
+            "average_weight": round(statistics.mean(weights), 2),
+            "average_bmi": round(statistics.mean(bmis), 2),
+            "bmi_distribution": bmi_distribution
+        }
