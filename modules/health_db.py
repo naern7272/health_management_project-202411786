@@ -67,10 +67,6 @@ class HealthInfoManager:
         self.data_dir = data_dir
         os.makedirs(self.data_dir, exist_ok=True)
 
-    # ---- 식별번호 ----
-    def next_id(self):
-        nums = [int(r.id[1:]) for r in self.records if r.id[1:].isdigit()]
-        return f"P{max(nums, default=0) + 1:04d}"
 
     # ---- 파일 경로 ----
     def path(self, fmt):

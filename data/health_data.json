@@ -1,0 +1,22 @@
+[
+  {
+    "id": "P0001",
+    "name": "홍길동",
+    "birth_year": 2000,
+    "gender": "남",
+    "height": 175.0,
+    "weight": 75.0,
+    "bmi": 24.49,
+    "status": "과체중"
+  },
+  {
+    "id": "P0003",
+    "name": "이영희",
+    "birth_year": 2002,
+    "gender": "여",
+    "height": 165.0,
+    "weight": 55.0,
+    "bmi": 20.2,
+    "status": "정상"
+  }
+]

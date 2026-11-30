@@ -30,6 +30,12 @@ class HealthInfoManager(BaseHealthInfoManager):
 
         return record
 
+    # 1-1 . 다음 ID 생성
+    def next_id(self):
+        if not self.records:
+            return 1
+        return max(record.id for record in self.records) + 1
+    
     # 2. 건강정보 목록 조회 (READ)
     def get_all_records(self):
 
